@@ -173,10 +173,24 @@ After the base project exists, StackPack does not walk you through a fixed wizar
 
 When saving a scanned project as a preset, StackPack first lets you choose the
 recognized integrations, then lets you choose the other runtime and development
-packages to include. This makes it easy to omit shadcn/ui and individual Radix
-packages. Use `--all-packages` to keep the previous full-scan behavior without
-a prompt, `--integrations-only` to omit every other package, or
-`--exclude-integration <id...>` for a repeatable integration exclusion.
+packages to include, and finally offers the dashboard so the preset can gain
+integrations the scanned project never had. Use `--all-packages` to keep every
+portable dependency without a prompt, `--integrations-only` to omit every other
+package, or `--exclude-integration <id...>` for a repeatable integration
+exclusion.
+
+Packages an official CLI installs for itself are left out of the preset
+entirely. With shadcn/ui selected, that covers every `@radix-ui/*` and
+`@base-ui/*` package and the styling helpers: `shadcn init` reinstalls them,
+and which primitive library they come from is decided by the CLI's own
+question at install time, not by the preset. Deselecting shadcn/ui returns them
+all to the package picker, and a project using those packages directly —
+without `components.json` — is never affected.
+
+Component files themselves never travel in a preset. A new project gets the
+Button that `shadcn init` creates; the rest are restored with
+`npx shadcn@latest add <component>`, and components from third-party registries
+such as Magic UI have to be re-added from their own registry.
 
 ## Privacy model
 

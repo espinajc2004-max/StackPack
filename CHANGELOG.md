@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Recipes can declare packages their own official CLI installs, through a new
+  optional `scanProject` hook. Scanned presets leave those packages out, since
+  applying the recipe brings them back at the versions the CLI currently wants.
+- Saving a preset now offers the integration dashboard before writing, so a
+  preset can gain integrations the scanned project never had without a separate
+  `stackpack presets edit` run. Automation flags skip the prompt.
+- Installing shadcn/ui now states that component files are never carried over
+  and shows the command that restores them, including a separate note for
+  third-party registries such as Magic UI and Aceternity.
+
+### Fixed
+
+- Choosing no integrations no longer traps the setup. The review screen used to
+  return straight to the dashboard, which leads back to the review screen, so a
+  plain Vite or Next.js project could never be finished — the only way out was
+  to cancel. Finishing is now offered first, and the base project's deferred
+  dependencies install as usual.
+- Scanning a shadcn/ui project no longer stores its primitive and styling
+  packages. Every `@radix-ui/*`, `@base-ui/*`, and `@base-ui-components/*`
+  package, plus `class-variance-authority`, `clsx`, `tailwind-merge`,
+  `tw-animate-css`, `tailwindcss-animate`, and `lucide-react`, is left to the
+  CLI. Deselecting shadcn/ui still returns all of them to the package picker,
+  and a project using Radix directly, without `components.json`, is unaffected.
+  Verified on a real 84-package project: 68 portable packages became 46.
+- The primitive library is no longer assumed to be Radix. shadcn v4 asks which
+  component library to build on and recommends Base UI, so a project scanned
+  while it used Radix can be rebuilt on Base UI; storing the old primitives
+  pinned packages the new project never imported.
+
 ## [0.3.5] - 2026-07-23
 
 ### Added
