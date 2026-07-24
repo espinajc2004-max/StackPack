@@ -288,7 +288,11 @@ export const shadcnRecipe: IntegrationRecipe = {
             ]
           : []),
         "Render <Button> from @/components/ui/button in any page to test shadcn/ui.",
-        "Add more components anytime with: npx shadcn@latest add <component>.",
+        // Presets carry packages, never component source, so a new project
+        // starts with the Button alone no matter how many components the
+        // scanned project had.
+        "Only the Button exists so far: component files are never carried over. Add the rest with npx shadcn@latest add <component>.",
+        "Components from third-party registries (Magic UI, Aceternity, and similar) are not carried over either — re-add them from their own registry.",
       ],
       initializer,
     };
