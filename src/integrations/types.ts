@@ -76,6 +76,19 @@ export type IntegrationPlan = {
   initializer?: InitializerSpec;
 };
 
+/** What a recipe recovers from a project that is being scanned into a preset. */
+export type ScannedIntegrationState = {
+  /**
+   * Packages this integration's official CLI installs and reinstalls on its
+   * own. A scanned preset stores none of them: applying the recipe brings
+   * them back at the versions the CLI currently wants, so saving them would
+   * only pin versions that are about to be replaced.
+   */
+  managedPackages?: string[];
+  /** Warnings for the user, e.g. state the CLI cannot restore. */
+  notes?: string[];
+};
+
 export type IntegrationRecipe = RecipeMetadata & {
   /** Short explanation of the installation method, shown in category screens. */
   installationSummary: string;
@@ -85,6 +98,12 @@ export type IntegrationRecipe = RecipeMetadata & {
   createPlan(context: ProjectContext, options: Record<string, unknown>): IntegrationPlan;
   /** Human label for the current options, shown on the dashboard row. */
   describeOptions?(options: Record<string, unknown>): string | undefined;
+  /**
+   * Reads extra state out of a project being scanned into a preset. Only
+   * consulted for integrations the scan actually selects, so deselecting an
+   * integration returns its managed packages to the ordinary package picker.
+   */
+  scanProject?(context: ProjectContext): ScannedIntegrationState;
 };
 
 export function isProjectSupported(recipe: IntegrationRecipe, context: ProjectContext): boolean {

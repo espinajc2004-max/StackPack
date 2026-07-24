@@ -60,6 +60,52 @@ const initializer: InitializerSpec = {
 const aliasPaths = { "@/*": ["./src/*"] };
 
 /**
+ * Packages the shadcn CLI installs by itself: `init` adds the styling helpers
+ * and the configured icon library, and every `add <component>` pulls the Radix
+ * primitives that component needs. Scanned presets store none of them — the
+ * CLI reinstalls them, so saving them would only pin versions it is about to
+ * replace. Everything else in the project stays an ordinary dependency.
+ */
+const SHADCN_MANAGED_PACKAGES = new Set([
+  "class-variance-authority",
+  "clsx",
+  "tailwind-merge",
+  "tw-animate-css",
+  "tailwindcss-animate",
+  "lucide-react",
+]);
+
+const RADIX_PACKAGE_PREFIX = "@radix-ui/";
+
+type ComponentsConfig = { registries?: Record<string, unknown> };
+
+function readComponentsConfig(root: string): ComponentsConfig | undefined {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root, "components.json"), "utf8")) as
+      ComponentsConfig | undefined;
+  } catch {
+    // Unreadable or malformed config: treat the project as plain shadcn.
+    return undefined;
+  }
+}
+
+/**
+ * Third-party shadcn-compatible registries (Magic UI, Aceternity, ...) declare
+ * themselves in components.json. Their components are copied files just like
+ * shadcn's own, so a preset cannot carry them either — but unlike shadcn, the
+ * packages they pull are not predictable, so those stay in the preset.
+ */
+export function detectThirdPartyRegistries(context: ProjectContext): string[] {
+  const registries = readComponentsConfig(context.rootDirectory)?.registries;
+  return registries ? Object.keys(registries).sort() : [];
+}
+
+/** True for packages the shadcn CLI owns end to end. */
+export function isShadcnManagedPackage(name: string): boolean {
+  return name.startsWith(RADIX_PACKAGE_PREFIX) || SHADCN_MANAGED_PACKAGES.has(name);
+}
+
+/**
  * Rebuilds vite.config with the Tailwind plugin and @/* alias while keeping
  * the plugin variant the official template used (plain React, React
  * Compiler via @rolldown/plugin-babel, or SWC).
@@ -193,6 +239,22 @@ export const shadcnRecipe: IntegrationRecipe = {
       return { status: "installed", details: "components.json exists." };
     }
     return { status: "not-installed" };
+  },
+  scanProject(context) {
+    if (!context.detectedFiles.includes("components.json")) return {};
+    const notes = [
+      "shadcn/ui component files are not stored in presets. After installing, add the ones you need with: npx shadcn@latest add <component>.",
+    ];
+    const registries = detectThirdPartyRegistries(context);
+    if (registries.length > 0) {
+      notes.push(
+        `Third-party UI registries are configured (${registries.join(", ")}). Their components must be re-added from their own registry; only their npm packages are kept.`,
+      );
+    }
+    return {
+      managedPackages: Object.keys(context.installedPackages).filter(isShadcnManagedPackage),
+      notes,
+    };
   },
   createPlan(context) {
     const needsVitePrep = context.buildTool === "vite";

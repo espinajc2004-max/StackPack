@@ -129,6 +129,57 @@ installation. For example, Prisma `^7.2.0` resolved to `7.9.0`. This is expected
 semver behavior: the preset preserves the accepted range, while npm chooses the
 current matching version at install time.
 
+## Packages an official CLI installs for itself
+
+A recipe can declare packages its own CLI installs and reinstalls, through the
+optional `scanProject` hook on `IntegrationRecipe`. Scanned presets store none
+of them, because applying the recipe brings them back at the versions the CLI
+currently wants; saving them would only pin versions that are about to be
+replaced.
+
+shadcn/ui is the first user of the hook. When a project contains
+`components.json` and shadcn/ui is among the selected integrations, the scan
+leaves out every `@radix-ui/*` package plus `class-variance-authority`,
+`clsx`, `tailwind-merge`, `tw-animate-css`, `tailwindcss-animate`, and
+`lucide-react`. `shadcn init` installs the styling helpers and the configured
+icon library, and each `shadcn add <component>` pulls the Radix primitives that
+component needs.
+
+The hook is only consulted for integrations the scan actually selects, so the
+existing deselection rule still applies: dropping shadcn/ui from the
+integration picker returns all of those packages to the ordinary package list.
+A project that uses Radix primitives directly, without `components.json`, is
+never affected.
+
+The exclusion list is deliberately narrow. A component pulled from a
+third-party registry may depend on packages StackPack cannot predict, so those
+stay in the preset as ordinary dependencies.
+
+### Component files are not stored in presets
+
+Presets record packages and integrations, never component source. Applying a
+preset therefore runs `shadcn init` and adds the Button, but does not recreate
+the component files of the source project. The scan and save output says so,
+and points at `npx shadcn@latest add <component>`.
+
+Third-party shadcn-compatible registries (Magic UI, Aceternity, and similar)
+declare themselves in the `registries` field of `components.json`. When that
+field is populated, the scan names those registries and states that their
+components must be re-added from their own source.
+
+## Extending a preset while saving it
+
+A scanned preset can only describe what the project already has. After the
+package picker, `stackpack save` offers the integration dashboard so the
+preset can gain integrations the source project never installed. Answering no
+saves exactly what was scanned. Automation that passes `--all-packages`,
+`--integrations-only`, or explicit integration selection never sees the
+prompt.
+
+This is the same capability as `stackpack presets edit`, without the second
+command — and it is more accurate, because the save flow has the real project
+context while preset editing runs against a synthetic one.
+
 ## Additional npm package lifecycle
 
 ### Problem discovered

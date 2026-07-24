@@ -3,7 +3,7 @@ import { p } from "../ui/prompts.js";
 import { detectProject } from "../engine/detect-project.js";
 import { describeContext } from "../ui/messages.js";
 import { selectedRecipes } from "../dashboard/state.js";
-import { scanProjectForPreset } from "./save.js";
+import { describeManagedPackages, scanProjectForPreset } from "./save.js";
 
 export async function runScan(options: { cwd?: string } = {}): Promise<void> {
   const cwd = options.cwd ?? process.cwd();
@@ -40,9 +40,11 @@ export async function runScan(options: { cwd?: string } = {}): Promise<void> {
       `Other portable packages\n  ${scan.selection.customPackages.length}`,
       `Integration versions preserved\n  ${preservedVersions}`,
       `Packages skipped as non-portable\n  ${scan.skippedPackages.length}`,
+      ...(scan.managedPackages.length > 0 ? [describeManagedPackages(scan.managedPackages)] : []),
     ].join("\n\n"),
     "Preset-ready scan",
   );
+  for (const note of scan.notes) p.log.warn(note);
   if (scan.categoryCollisions.length > 0) {
     p.log.warn(
       `Saved as custom packages because their dashboard category is already occupied: ${scan.categoryCollisions.join(", ")}.`,

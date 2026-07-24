@@ -133,10 +133,10 @@ describe("project scan to preset", () => {
     const allPackages = JSON.parse(
       await fs.readFile(path.join(dir, ".stackpack", "all-packages.json"), "utf8"),
     );
-    expect(allPackages.customPackages.dependencies).toMatchObject({
-      sonner: "^2.0.0",
-      "@radix-ui/react-dialog": "^1.1.0",
-    });
+    expect(allPackages.customPackages.dependencies).toMatchObject({ sonner: "^2.0.0" });
+    // shadcn is selected here, so its CLI-managed primitive is never saved --
+    // not even under --all-packages.
+    expect(allPackages.customPackages.dependencies).not.toHaveProperty("@radix-ui/react-dialog");
 
     await runSave("without-ui", {
       cwd: dir,
@@ -148,5 +148,94 @@ describe("project scan to preset", () => {
       await fs.readFile(path.join(dir, ".stackpack", "without-ui.json"), "utf8"),
     );
     expect(withoutUi.integrations.map((entry: { id: string }) => entry.id)).toEqual(["zustand"]);
+  });
+});
+
+/** A project carrying the packages the shadcn CLI installs for itself. */
+async function writeShadcnProject(
+  dir: string,
+  options: { componentsJson?: string } = {},
+): Promise<void> {
+  await writeViteReactProject(dir);
+  const packagePath = path.join(dir, "package.json");
+  const packageJson = JSON.parse(await fs.readFile(packagePath, "utf8"));
+  packageJson.dependencies = {
+    ...packageJson.dependencies,
+    "@radix-ui/react-dialog": "^1.1.0",
+    "@radix-ui/react-slot": "^1.2.0",
+    "class-variance-authority": "^0.7.1",
+    clsx: "^2.1.1",
+    "tailwind-merge": "^3.3.1",
+    "lucide-react": "^0.548.0",
+    sonner: "^2.0.0",
+  };
+  await fs.writeFile(packagePath, JSON.stringify(packageJson, null, 2));
+  if (options.componentsJson !== undefined) {
+    await fs.writeFile(path.join(dir, "components.json"), options.componentsJson);
+  }
+}
+
+const MANAGED_BY_SHADCN = [
+  "@radix-ui/react-dialog",
+  "@radix-ui/react-slot",
+  "class-variance-authority",
+  "clsx",
+  "lucide-react",
+  "tailwind-merge",
+];
+
+describe("shadcn CLI-managed packages", () => {
+  it("keeps them out of the preset and reports what was dropped", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    await writeShadcnProject(dir, { componentsJson: "{}\n" });
+
+    const scan = scanProjectForPreset(await detectProject(dir));
+
+    // Only the package that shadcn does not own survives.
+    expect(scan.selection.customPackages.map((pkg) => pkg.name)).toEqual(["sonner"]);
+    expect(scan.managedPackages.map((pkg) => pkg.name).sort()).toEqual(MANAGED_BY_SHADCN);
+    expect(scan.managedPackages.every((pkg) => pkg.owner === "shadcn/ui")).toBe(true);
+    expect(scan.notes.join(" ")).toContain("npx shadcn@latest add");
+  });
+
+  it("returns them to the package picker when shadcn is deselected", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    await writeShadcnProject(dir, { componentsJson: "{}\n" });
+
+    const scan = scanProjectForPreset(await detectProject(dir), { selectedIntegrationIds: [] });
+
+    const names = scan.selection.customPackages.map((pkg) => pkg.name).sort();
+    expect(names).toEqual([...MANAGED_BY_SHADCN, "sonner"].sort());
+    expect(scan.managedPackages).toEqual([]);
+    expect(scan.notes).toEqual([]);
+  });
+
+  it("keeps Radix packages when the project does not use shadcn", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    await writeShadcnProject(dir);
+
+    const scan = scanProjectForPreset(await detectProject(dir));
+
+    expect(scan.selection.customPackages.map((pkg) => pkg.name)).toContain(
+      "@radix-ui/react-dialog",
+    );
+    expect(scan.managedPackages).toEqual([]);
+  });
+
+  it("names third-party UI registries whose components a preset cannot carry", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    await writeShadcnProject(dir, {
+      componentsJson: JSON.stringify({
+        registries: { "@magicui": "https://magicui.design/r/{name}.json" },
+      }),
+    });
+
+    const scan = scanProjectForPreset(await detectProject(dir));
+
+    expect(scan.notes.join(" ")).toContain("@magicui");
   });
 });

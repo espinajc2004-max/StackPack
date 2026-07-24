@@ -3,6 +3,7 @@ import { detectProject } from "../engine/detect-project.js";
 import { filterIntegrations } from "../engine/filter-integrations.js";
 import { allRecipes } from "../integrations/registry.js";
 import { createEmptySelection, selectedRecipes, type CustomPackage } from "../dashboard/state.js";
+import { runDashboard } from "../dashboard/main-dashboard.js";
 import { addToSelection } from "./selection-utils.js";
 import { buildPresetFromSelection } from "./shared.js";
 import { presetExists, savePreset } from "../storage/preset-store.js";
@@ -54,11 +55,22 @@ export type SkippedScannedPackage = {
   reason: string;
 };
 
+/** A package left out because a selected integration's CLI reinstalls it. */
+export type ManagedScannedPackage = {
+  name: string;
+  version: string;
+  /** Display name of the integration that owns it. */
+  owner: string;
+};
+
 export type ProjectPresetScan = {
   selection: SetupSelection;
   availabilities: IntegrationAvailability[];
   skippedPackages: SkippedScannedPackage[];
   categoryCollisions: string[];
+  managedPackages: ManagedScannedPackage[];
+  /** Warnings from recipes about state a preset cannot carry. */
+  notes: string[];
 };
 
 export type PackageSelectionMode = "all" | "choose" | "none";
@@ -84,15 +96,28 @@ export function filterScannedPackages(
 function collectExtraDependencies(
   context: ProjectContext,
   selection: SetupSelection,
-): { packages: CustomPackage[]; skipped: SkippedScannedPackage[] } {
+): {
+  packages: CustomPackage[];
+  skipped: SkippedScannedPackage[];
+  managed: ManagedScannedPackage[];
+  notes: string[];
+} {
   const recipeOwned = new Set<string>();
+  const managedBy = new Map<string, string>();
+  const notes: string[] = [];
   for (const { recipe, options } of selectedRecipes(selection)) {
     for (const pkg of recipe.createPlan(context, options).packages) {
       recipeOwned.add(pkg.name);
     }
+    // Only selected recipes are consulted, so deselecting an integration
+    // returns its managed packages to the ordinary package picker.
+    const scanned = recipe.scanProject?.(context);
+    for (const name of scanned?.managedPackages ?? []) managedBy.set(name, recipe.name);
+    for (const note of scanned?.notes ?? []) notes.push(note);
   }
   const extras: CustomPackage[] = [];
   const skipped: SkippedScannedPackage[] = [];
+  const managed: ManagedScannedPackage[] = [];
   const sections: Array<[Record<string, string>, CustomPackage["dependencyType"]]> = [
     [context.packageJson.dependencies ?? {}, "dependency"],
     [context.packageJson.devDependencies ?? {}, "devDependency"],
@@ -100,6 +125,11 @@ function collectExtraDependencies(
   for (const [packages, dependencyType] of sections) {
     for (const [name, version] of Object.entries(packages)) {
       if (recipeOwned.has(name) || SCAFFOLD_PACKAGES.has(name)) continue;
+      const owner = managedBy.get(name);
+      if (owner !== undefined) {
+        managed.push({ name, version, owner });
+        continue;
+      }
       const parsed = parsePackageSpecifier(`${name}@${version}`);
       if (!parsed.ok) {
         skipped.push({ name, version, reason: parsed.reason });
@@ -108,7 +138,7 @@ function collectExtraDependencies(
       extras.push({ name, version, dependencyType });
     }
   }
-  return { packages: extras, skipped };
+  return { packages: extras, skipped, managed, notes };
 }
 
 /** Builds the exact selection that both `scan` and `save` use. */
@@ -148,7 +178,7 @@ export function scanProjectForPreset(
     }
   }
 
-  const { packages, skipped } = collectExtraDependencies(context, selection);
+  const { packages, skipped, managed, notes } = collectExtraDependencies(context, selection);
   selection.customPackages = packages;
 
   // Recognized integrations normally declare "latest" in their recipes.
@@ -163,7 +193,14 @@ export function scanProjectForPreset(
     }
   }
 
-  return { selection, availabilities, skippedPackages: skipped, categoryCollisions };
+  return {
+    selection,
+    availabilities,
+    skippedPackages: skipped,
+    categoryCollisions,
+    managedPackages: managed,
+    notes,
+  };
 }
 
 function detectedIntegrationIds(scan: ProjectPresetScan): string[] {
@@ -265,6 +302,39 @@ async function chooseScannedPackages(
   return filterScannedPackages(packages, selectedKeys);
 }
 
+/** One line per owning integration, listing what the scan intentionally dropped. */
+export function describeManagedPackages(packages: ManagedScannedPackage[]): string {
+  const byOwner = new Map<string, string[]>();
+  for (const pkg of packages) {
+    const names = byOwner.get(pkg.owner) ?? [];
+    names.push(pkg.name);
+    byOwner.set(pkg.owner, names);
+  }
+  const lines = [...byOwner].map(
+    ([owner, names]) => `  ${owner} reinstalls these ${names.length}: ${names.sort().join(", ")}`,
+  );
+  return ["Left out — installed by an official CLI, not by the preset", ...lines].join("\n");
+}
+
+/**
+ * A scanned preset can only ever describe what the project already has. This
+ * lets the user extend it in the same pass, instead of saving first and then
+ * running `stackpack presets edit`.
+ */
+async function offerToAddIntegrations(
+  context: ProjectContext,
+  selection: SetupSelection,
+): Promise<void> {
+  const wantsMore = guard(
+    await p.confirm({
+      message: "Add more integrations to this preset before saving?",
+      initialValue: false,
+    }),
+  );
+  if (!wantsMore) return;
+  await runDashboard(context, selection, { reviewLabel: "Finish preset" });
+}
+
 /**
  * Saves the current project's detected setup as a preset: recognized
  * integrations plus the user's chosen portable dependencies as custom packages.
@@ -338,6 +408,7 @@ export async function runSave(
       `These additional detected integrations share a single-choice dashboard category, so their dependencies are listed under other packages: ${scan.categoryCollisions.join(", ")}.`,
     );
   }
+  for (const note of scan.notes) p.log.warn(note);
 
   p.note(
     [
@@ -347,6 +418,7 @@ export async function runSave(
           .join(", ") || "(none)"
       }`,
       `Other portable packages\n  ${selection.customPackages.length}`,
+      ...(scan.managedPackages.length > 0 ? [describeManagedPackages(scan.managedPackages)] : []),
       "Only the selected integrations are included. You control the other packages next.",
     ].join("\n\n"),
     "Scanned preset contents",
@@ -356,6 +428,12 @@ export async function runSave(
     selection.customPackages,
     options.packageSelection,
   );
+
+  // A scanned preset only describes what the project already has. Offering the
+  // dashboard here means enriching it does not require a second command.
+  if (options.packageSelection === undefined && options.integrationSelection === undefined) {
+    await offerToAddIntegrations(context, selection);
+  }
 
   const scope: "global" | "local" = options.local ? "local" : "global";
   const preset = buildPresetFromSelection({ name, scope, context, selection });
