@@ -302,18 +302,19 @@ async function chooseScannedPackages(
   return filterScannedPackages(packages, selectedKeys);
 }
 
-/** One line per owning integration, listing what the scan intentionally dropped. */
+/**
+ * A count per owning integration, with no package names. These packages never
+ * reach the preset, so listing them would only pad the scan with dependencies
+ * the user cannot act on — but the count still has to appear, or the totals
+ * would not add up against the project's own manifest.
+ */
 export function describeManagedPackages(packages: ManagedScannedPackage[]): string {
-  const byOwner = new Map<string, string[]>();
+  const countByOwner = new Map<string, number>();
   for (const pkg of packages) {
-    const names = byOwner.get(pkg.owner) ?? [];
-    names.push(pkg.name);
-    byOwner.set(pkg.owner, names);
+    countByOwner.set(pkg.owner, (countByOwner.get(pkg.owner) ?? 0) + 1);
   }
-  const lines = [...byOwner].map(
-    ([owner, names]) => `  ${owner} reinstalls these ${names.length}: ${names.sort().join(", ")}`,
-  );
-  return ["Left out — installed by an official CLI, not by the preset", ...lines].join("\n");
+  const lines = [...countByOwner].map(([owner, count]) => `  ${count} reinstalled by ${owner}`);
+  return ["Handled by an official CLI, not saved", ...lines].join("\n");
 }
 
 /**
