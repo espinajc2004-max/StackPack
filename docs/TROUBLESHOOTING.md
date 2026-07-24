@@ -139,11 +139,20 @@ replaced.
 
 shadcn/ui is the first user of the hook. When a project contains
 `components.json` and shadcn/ui is among the selected integrations, the scan
-leaves out every `@radix-ui/*` package plus `class-variance-authority`,
-`clsx`, `tailwind-merge`, `tw-animate-css`, `tailwindcss-animate`, and
-`lucide-react`. `shadcn init` installs the styling helpers and the configured
-icon library, and each `shadcn add <component>` pulls the Radix primitives that
-component needs.
+leaves out every `@radix-ui/*`, `@base-ui/*`, and `@base-ui-components/*`
+package plus `class-variance-authority`, `clsx`, `tailwind-merge`,
+`tw-animate-css`, `tailwindcss-animate`, and `lucide-react`. `shadcn init`
+installs the styling helpers and the configured icon library, and each
+`shadcn add <component>` pulls the primitives that component needs.
+
+Which primitive library those are is not fixed. shadcn v4 asks "Select a
+component library" during `init` and recommends Base UI, so a project scanned
+while it used Radix can legitimately be rebuilt on Base UI — the answer is
+given at install time and a preset cannot control it. This was confirmed on a
+real preset: seventeen `@radix-ui/*` packages were restored into a new project,
+the CLI was then pointed at Base UI, and nothing in the generated code imported
+Radix at all. Storing the old primitives pins packages the new project may
+never import, which is exactly why the scan drops them and lets the CLI decide.
 
 The hook is only consulted for integrations the scan actually selects, so the
 existing deselection rule still applies: dropping shadcn/ui from the

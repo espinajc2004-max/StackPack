@@ -225,6 +225,21 @@ describe("shadcn CLI-managed packages", () => {
     expect(scan.managedPackages).toEqual([]);
   });
 
+  it("also drops Base UI, which the CLI installs when that library is chosen", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    await writeShadcnProject(dir, { componentsJson: JSON.stringify({ style: "base-vega" }) });
+    const packagePath = path.join(dir, "package.json");
+    const packageJson = JSON.parse(await fs.readFile(packagePath, "utf8"));
+    packageJson.dependencies["@base-ui/react"] = "^1.6.0";
+    await fs.writeFile(packagePath, JSON.stringify(packageJson, null, 2));
+
+    const scan = scanProjectForPreset(await detectProject(dir));
+
+    expect(scan.selection.customPackages.map((pkg) => pkg.name)).toEqual(["sonner"]);
+    expect(scan.managedPackages.map((pkg) => pkg.name)).toContain("@base-ui/react");
+  });
+
   it("names third-party UI registries whose components a preset cannot carry", async () => {
     const dir = await makeTempDir();
     dirs.push(dir);

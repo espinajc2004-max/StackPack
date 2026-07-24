@@ -61,10 +61,15 @@ const aliasPaths = { "@/*": ["./src/*"] };
 
 /**
  * Packages the shadcn CLI installs by itself: `init` adds the styling helpers
- * and the configured icon library, and every `add <component>` pulls the Radix
- * primitives that component needs. Scanned presets store none of them — the
- * CLI reinstalls them, so saving them would only pin versions it is about to
- * replace. Everything else in the project stays an ordinary dependency.
+ * and the configured icon library, and every `add <component>` pulls whichever
+ * primitives that component needs.
+ *
+ * Which primitive library those are is decided inside the CLI's own init
+ * questions, at install time, and a preset has no say in it: shadcn v4 asks
+ * "Select a component library" and recommends Base UI, so a project scanned
+ * while it used Radix can legitimately be rebuilt on Base UI. Storing the old
+ * primitives would therefore pin packages the new project may never import.
+ * Everything else in the project stays an ordinary dependency.
  */
 const SHADCN_MANAGED_PACKAGES = new Set([
   "class-variance-authority",
@@ -75,7 +80,13 @@ const SHADCN_MANAGED_PACKAGES = new Set([
   "lucide-react",
 ]);
 
-const RADIX_PACKAGE_PREFIX = "@radix-ui/";
+/** Primitive libraries the CLI can choose between and installs on its own. */
+const MANAGED_PACKAGE_PREFIXES = [
+  "@radix-ui/",
+  // Base UI ships as one package with subpaths; both names have been used.
+  "@base-ui/",
+  "@base-ui-components/",
+];
 
 type ComponentsConfig = { registries?: Record<string, unknown> };
 
@@ -102,7 +113,10 @@ export function detectThirdPartyRegistries(context: ProjectContext): string[] {
 
 /** True for packages the shadcn CLI owns end to end. */
 export function isShadcnManagedPackage(name: string): boolean {
-  return name.startsWith(RADIX_PACKAGE_PREFIX) || SHADCN_MANAGED_PACKAGES.has(name);
+  return (
+    MANAGED_PACKAGE_PREFIXES.some((prefix) => name.startsWith(prefix)) ||
+    SHADCN_MANAGED_PACKAGES.has(name)
+  );
 }
 
 /**
@@ -244,6 +258,7 @@ export const shadcnRecipe: IntegrationRecipe = {
     if (!context.detectedFiles.includes("components.json")) return {};
     const notes = [
       "shadcn/ui component files are not stored in presets. After installing, add the ones you need with: npx shadcn@latest add <component>.",
+      "The shadcn CLI asks which component library to build on, so the primitives it installs follow that answer rather than this project's current ones.",
     ];
     const registries = detectThirdPartyRegistries(context);
     if (registries.length > 0) {
