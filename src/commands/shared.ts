@@ -21,7 +21,7 @@ import { savePreset, presetExists } from "../storage/preset-store.js";
 import { validatePresetName } from "../utils/names.js";
 import path from "node:path";
 
-export type InstallFlowResult = "installed" | "dry-run" | "back" | "cancelled";
+export type InstallFlowResult = "installed" | "dry-run" | "back" | "cancelled" | "none-selected";
 
 async function resolveScriptConflicts(
   plan: InstallationPlan,
@@ -185,14 +185,33 @@ export async function reviewAndInstall(params: {
     }
     p.note(renderPlanReview(plan, registryVersions), "Review StackPack setup");
 
+    // An empty selection is a valid answer: someone may want the plain base
+    // project. Bouncing back to the dashboard would trap them in a loop, so
+    // finishing is offered as the first choice.
     if (
       plan.dependencies.length === 0 &&
       plan.devDependencies.length === 0 &&
       plan.initializers.length === 0 &&
       plan.filesToCreate.length === 0
     ) {
-      p.log.warn("Nothing is selected yet.");
-      return params.allowReturnToDashboard ? "back" : "cancelled";
+      if (!params.allowReturnToDashboard) return "none-selected";
+      const emptyChoice = guard(
+        await p.select({
+          message: "No integrations are selected.",
+          options: [
+            {
+              value: "finish",
+              label: "Finish without integrations",
+              hint: "keep the project exactly as it is",
+            },
+            { value: "back", label: "Return to integration dashboard" },
+            { value: "cancel", label: "Cancel" },
+          ],
+        }),
+      );
+      if (emptyChoice === "finish") return "none-selected";
+      if (emptyChoice === "cancel") return "cancelled";
+      return "back";
     }
 
     const action = guard(

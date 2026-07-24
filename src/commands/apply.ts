@@ -64,5 +64,9 @@ export async function runApply(
     sourcePreset: preset,
   });
   if (outcome === "cancelled") throw new CancelledError();
+  if (outcome === "none-selected") {
+    p.outro(`Nothing from preset "${name}" was selected. The project was left unchanged.`);
+    return;
+  }
   p.outro(outcome === "dry-run" ? "Dry run finished." : `Preset "${name}" applied.`);
 }

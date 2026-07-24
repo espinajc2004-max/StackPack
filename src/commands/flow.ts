@@ -17,7 +17,7 @@ export async function dashboardInstallLoop(params: {
   runner?: CommandRunner;
   /** The preset this setup was loaded from, if any (save-and-load flow). */
   sourcePreset?: Preset;
-}): Promise<"installed" | "dry-run" | "cancelled"> {
+}): Promise<"installed" | "dry-run" | "cancelled" | "none-selected"> {
   let atReview = params.startAtReview === true;
   for (;;) {
     if (!atReview) {
@@ -40,6 +40,8 @@ export async function dashboardInstallLoop(params: {
       });
       return "installed";
     }
+    // Nothing was selected, so there is no setup worth saving as a preset.
+    if (result === "none-selected") return "none-selected";
     return result === "dry-run" ? "dry-run" : "cancelled";
   }
 }

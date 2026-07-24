@@ -78,5 +78,9 @@ export async function runAdd(options: {
     dryRun: options.dryRun === true,
   });
   if (outcome === "cancelled") throw new CancelledError();
+  if (outcome === "none-selected") {
+    p.outro("No integrations were selected. The project was left unchanged.");
+    return;
+  }
   p.outro(outcome === "dry-run" ? "Dry run finished." : "Integrations installed.");
 }
