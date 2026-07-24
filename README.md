@@ -11,7 +11,26 @@ Official tooling first · Real-world integrations · Presets stay on your device
 
 ---
 
-## What's new in 0.3.5
+## What's new in 0.3.6
+
+### From 0.3.5
+
+- Scanned presets no longer store the packages shadcn/ui installs for itself:
+  every `@radix-ui/*` and `@base-ui/*` package and the styling helpers are left
+  to its CLI, which reinstalls them for whichever component library you pick.
+  A real 84-package project dropped from 68 saved packages to 46.
+- Deselecting shadcn/ui still returns all of those packages to the picker, and
+  a project using them directly, without `components.json`, is unaffected.
+- Saving a preset now offers the integration dashboard before writing, so a
+  preset can gain integrations the scanned project never had.
+- Installing shadcn/ui now states that component files are never carried over,
+  and names third-party registries as a separate case.
+- Fixed a setup that could not be finished when no integrations were selected;
+  a plain Vite or Next.js project now completes normally.
+- Saving from the menu now checks the project before asking for a preset name
+  and a location, instead of failing after both answers were given.
+
+See the [changelog](CHANGELOG.md#036---2026-07-25) for complete details.
 
 ### From 0.3.4
 
