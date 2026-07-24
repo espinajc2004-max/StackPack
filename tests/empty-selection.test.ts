@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTempDir, removeDir, writeViteReactProject } from "./helpers.js";
+import { makeTempDir, removeDir, writeFileIn, writeViteReactProject } from "./helpers.js";
 
 // The empty-selection path is prompt-driven, so the answer is stubbed while
 // everything else — plan building, review rendering — runs for real.
@@ -12,6 +12,7 @@ vi.mock("../src/ui/prompts.js", async () => {
 });
 
 const { reviewAndInstall } = await import("../src/commands/shared.js");
+const { runSaveInteractive } = await import("../src/commands/save.js");
 const { createEmptySelection } = await import("../src/dashboard/state.js");
 const { detectProject } = await import("../src/engine/detect-project.js");
 
@@ -51,6 +52,25 @@ describe("review with nothing selected", () => {
   it("treats cancel as a cancellation, not as finishing", async () => {
     selectMock.mockResolvedValue("cancel");
     await expect(reviewEmptySelection()).resolves.toBe("cancelled");
+  });
+
+  it("refuses an unsupported project before asking for a preset name", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+    // A real manifest, but not a framework a preset can describe.
+    await writeFileIn(dir, "package.json", JSON.stringify({ name: "plain", dependencies: {} }));
+
+    await expect(runSaveInteractive({ cwd: dir })).rejects.toThrow(/cannot be saved as a preset/i);
+    // The name and location questions must never have been reached.
+    expect(selectMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a folder with no manifest before asking for a preset name", async () => {
+    const dir = await makeTempDir();
+    dirs.push(dir);
+
+    await expect(runSaveInteractive({ cwd: dir })).rejects.toThrow(/package\.json/i);
+    expect(selectMock).not.toHaveBeenCalled();
   });
 
   it("offers finishing as the first option", async () => {

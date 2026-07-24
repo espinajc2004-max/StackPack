@@ -1,5 +1,26 @@
 import pc from "picocolors";
+import { p } from "./prompts.js";
 import { CancelledError, StackPackError, toErrorMessage } from "../utils/errors.js";
+
+/**
+ * Reports an error inside a session that stays interactive afterwards, such as
+ * the main menu. Everything goes through the prompt logger and therefore
+ * stdout: writing to stderr while the next prompt is drawing on stdout lets
+ * the two interleave, which leaves the menu on screen but out of step with the
+ * prompt actually listening for keys.
+ */
+export function logError(error: unknown): void {
+  if (error instanceof CancelledError) {
+    p.log.info("Cancelled — no project files were changed.");
+    return;
+  }
+  p.log.error(toErrorMessage(error));
+  if (error instanceof StackPackError) {
+    for (const hint of error.hints) {
+      p.log.message(pc.dim(hint));
+    }
+  }
+}
 
 /**
  * Prints an actionable error. Returns the exit code the process should use.

@@ -1,7 +1,7 @@
 import { Command, Option } from "commander";
 import pc from "picocolors";
 import { p } from "./ui/prompts.js";
-import { printError } from "./ui/errors.js";
+import { logError, printError } from "./ui/errors.js";
 import { runExpressInstall, runNew } from "./commands/new.js";
 import { runAdd } from "./commands/add.js";
 import { runScan } from "./commands/scan.js";
@@ -113,7 +113,8 @@ async function runMainMenu(): Promise<void> {
         p.log.info("Cancelled — back to the main menu.");
         continue;
       }
-      printError(error);
+      // The menu redraws right after this, so the error cannot go to stderr.
+      logError(error);
     }
   }
 }

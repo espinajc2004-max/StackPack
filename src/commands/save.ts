@@ -337,6 +337,25 @@ async function offerToAddIntegrations(
 }
 
 /**
+ * Fails unless the directory holds a project a preset can describe. Callers
+ * run this before collecting any input, so an unsupported folder never costs
+ * the user a preset name and a storage location first.
+ */
+async function requireSavableProject(cwd: string): Promise<ProjectContext> {
+  const context = await detectProject(cwd);
+  if (context.framework === "unknown" || context.language === "unknown") {
+    throw new StackPackError("This project cannot be saved as a preset.", {
+      hints: [
+        "StackPack could not detect a supported framework and language here.",
+        `Looked in: ${cwd}`,
+        "Open a React (Vite) or Next.js project first, or create one with: stackpack new",
+      ],
+    });
+  }
+  return context;
+}
+
+/**
  * Saves the current project's detected setup as a preset: recognized
  * integrations plus the user's chosen portable dependencies as custom packages.
  */
@@ -357,12 +376,7 @@ export async function runSave(
   const validation = validatePresetName(name);
   if (!validation.ok) throw new StackPackError(`Invalid preset name: ${validation.reason}`);
 
-  const context = await detectProject(cwd);
-  if (context.framework === "unknown" || context.language === "unknown") {
-    throw new StackPackError("This project cannot be saved as a preset.", {
-      hints: ["StackPack could not detect a supported framework and language."],
-    });
-  }
+  const context = await requireSavableProject(cwd);
 
   const initialScan = scanProjectForPreset(context);
   const detectedIds = detectedIntegrationIds(initialScan);
@@ -471,6 +485,10 @@ export async function runSave(
 
 /** Menu version of save: asks for the preset name and storage location. */
 export async function runSaveInteractive(options: { cwd?: string } = {}): Promise<void> {
+  // Checked before the first question: being asked for a name and a location
+  // only to be told the folder is unusable wastes the answers entirely.
+  await requireSavableProject(options.cwd ?? process.cwd());
+
   const name = guard(
     await p.text({
       message: "Preset name",
